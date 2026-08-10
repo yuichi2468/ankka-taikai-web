@@ -1,5 +1,5 @@
 // GASバックエンド（/exec）のURL。デプロイし直した場合はここを更新すること。
-var API_BASE_URL = 'https://script.google.com/macros/s/AKfycbzDkwr_1Qh-F4BnSmJirUZA3zQqyA6Qd-SZtk7mzICD9GKjVW-GsDB_WeXf9Eich-6x/exec';
+var API_BASE_URL = 'https://script.google.com/macros/s/AKfycbxZBUmz5Ol0xuKb5tTCr2COwA47liklsUw0PG8F3wJXByXWnMarUyqN4oG5QsODff4h/exec';
 
 var ADMIN_PIN_KEY = 'molkky_admin_pin';
 
