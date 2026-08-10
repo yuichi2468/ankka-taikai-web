@@ -169,12 +169,16 @@ function tournamentCardHtml_(t) {
     '</div>';
 }
 
+var listRequestSeq_ = 0;
+
 function refreshTournamentList() {
   var includePast = document.getElementById('include-past-toggle').checked;
   var container = document.getElementById('tournament-list');
   container.innerHTML = '<div class="empty-state">読み込み中...</div>';
+  var seq = ++listRequestSeq_;
 
   callApi('listTournaments', includePast, App.memberId).then(function (tournaments) {
+    if (seq !== listRequestSeq_) return;
     if (tournaments.length === 0) {
       container.innerHTML = '<div class="empty-state">大会がありません</div>';
       return;
@@ -184,6 +188,7 @@ function refreshTournamentList() {
       card.addEventListener('click', function () { goToDetail(card.dataset.id); });
     });
   }).catch(function (err) {
+    if (seq !== listRequestSeq_) return;
     container.innerHTML = '<div class="empty-state">読み込みに失敗しました</div>';
     showToast(err.message);
   });
@@ -191,9 +196,20 @@ function refreshTournamentList() {
 
 // ---------- 大会詳細（3タブ） ----------
 
+// 共有リンクから開いた直後の「名前未確定」状態の取得と、名前確定直後の取得が
+// ほぼ同時に走ることがあり、ネットワークの状況次第では前者が後者より遅れて
+// 返ってくることがある。番号を振って、一番最後に呼んだ分の応答だけ反映することで、
+// 古い（未確定時点の）応答が新しい応答を上書きしてしまうのを防ぐ。
+var detailRequestSeq_ = 0;
+
 function refreshTournamentDetail() {
   document.getElementById('detail-title').textContent = '読み込み中...';
-  callApi('getTournamentDetail', App.tournamentId, App.memberId).then(applyTournamentDetail_).catch(function (err) {
+  var seq = ++detailRequestSeq_;
+  callApi('getTournamentDetail', App.tournamentId, App.memberId).then(function (data) {
+    if (seq !== detailRequestSeq_) return;
+    applyTournamentDetail_(data);
+  }).catch(function (err) {
+    if (seq !== detailRequestSeq_) return;
     showToast(err.message);
     goToList();
   });
