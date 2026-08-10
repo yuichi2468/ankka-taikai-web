@@ -509,8 +509,10 @@ function onToggleTeamStatus(teamId, nextStatus) {
 }
 
 function onCreateTeam() {
-  showTextPromptModal('チーム名を入力してください').then(function (name) {
-    if (!name || !name.trim()) return;
+  // チーム名は未定のまま作成できる（空欄でOK、後から改名できる）。
+  // キャンセルのときだけ作成を中止する。
+  showTextPromptModal('チーム名を入力してください（未定なら空欄のままでOK）', '例: チーム○○').then(function (name) {
+    if (name === null) return;
     callAdminApi('createTeam', [App.tournamentId, App.memberId, name.trim()]).then(applyTournamentDetail_)
       .catch(function (err) { if (err.code !== 'CANCELLED') showToast(err.message); });
   });
