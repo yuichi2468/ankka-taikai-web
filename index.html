@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ankka大会管理</title>
+  <meta property="og:title" content="Ankka大会管理">
+  <meta property="og:description" content="モルック大会の参加登録・チーム編成を行うアプリです。">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <script>
+    // 大会ごとの共有リンク（?tournamentId=...）で開かれた場合、URLのクエリから読み取る。
+    var INITIAL_TOURNAMENT_ID = new URLSearchParams(location.search).get('tournamentId') || '';
+  </script>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- 操作中の本人名を常時表示するバッジ（ホーム画面では非表示） -->
+  <div id="member-badge" class="member-badge hidden">👤 <span id="member-badge-name"></span></div>
+
+  <!-- PIN入力モーダル -->
+  <div id="pin-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>管理者PIN</h3>
+      <p class="modal-desc">この操作には管理者PINが必要です。</p>
+      <input id="pin-input" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off">
+      <div class="modal-actions">
+        <button class="btn btn-text" id="pin-cancel">キャンセル</button>
+        <button class="btn btn-primary" id="pin-submit">確認</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 汎用テキスト入力モーダル（LINE内ブラウザ等では window.prompt が使えないため自前で実装） -->
+  <div id="prompt-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 id="prompt-modal-title">入力してください</h3>
+      <input id="prompt-input" type="text" autocomplete="off">
+      <div class="modal-actions">
+        <button class="btn btn-text" id="prompt-cancel">キャンセル</button>
+        <button class="btn btn-primary" id="prompt-submit">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 汎用確認モーダル（window.confirm の代替） -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <p id="confirm-modal-message" class="modal-desc"></p>
+      <div class="modal-actions">
+        <button class="btn btn-text" id="confirm-cancel">キャンセル</button>
+        <button class="btn btn-danger" id="confirm-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 大会共有テキスト表示モーダル（大会名＋案内文＋リンクをまとめてコピー） -->
+  <div id="share-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>共有テキスト</h3>
+      <p class="modal-desc">コピーしてLINEなどに貼り付けてください。</p>
+      <textarea id="share-textarea" class="input" rows="5" readonly></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-text" id="share-modal-close">閉じる</button>
+        <button class="btn btn-primary" id="share-modal-copy">コピー</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ホーム -->
+  <div id="view-home" class="view">
+    <header class="app-header">
+      <h1>Ankka大会管理</h1>
+    </header>
+    <main class="container">
+      <div class="card">
+        <label class="field-label" for="member-select">あなたの名前</label>
+        <select id="member-select" class="input"></select>
+        <button id="add-member-btn" class="btn btn-text btn-block">＋ 名前が一覧にない場合はこちら</button>
+        <button id="go-list-btn" class="btn btn-primary btn-block">大会一覧へ</button>
+      </div>
+
+      <div class="card">
+        <div class="field-label">使い方</div>
+        <ol class="usage-guide">
+          <li>自分の名前を選んで「大会一覧へ」を押す</li>
+          <li>大会を選ぶと「参加」「チーム」「情報」の3つのタブが開く</li>
+          <li>「参加」タブで参加・不参加を登録する（参加登録をしないとチームには入れません）</li>
+          <li>「チーム」タブでチームを新しく作ったり、既にあるチームに参加できる</li>
+          <li>「情報」タブで開催日・場所・募集締切などの詳細を確認できる</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <div class="field-label">動作確認・後片付けをしたい場合</div>
+        <button id="admin-enter-btn" class="btn btn-outline btn-block">管理者として入る</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- 大会一覧 -->
+  <div id="view-list" class="view hidden">
+    <header class="app-header">
+      <button class="icon-btn" id="list-back-btn" aria-label="ホームへ">←</button>
+      <h1>大会一覧</h1>
+      <button class="icon-btn" id="list-new-btn" aria-label="大会を作成">＋</button>
+    </header>
+    <main class="container">
+      <label class="toggle-row">
+        <input type="checkbox" id="include-past-toggle">
+        <span>過去の大会も表示</span>
+      </label>
+      <div id="tournament-list" class="card-grid"></div>
+    </main>
+  </div>
+
+  <!-- 大会詳細 -->
+  <div id="view-detail" class="view hidden">
+    <header class="app-header">
+      <button class="icon-btn" id="detail-back-btn" aria-label="一覧へ">←</button>
+      <h1 id="detail-title">大会詳細</h1>
+    </header>
+    <div id="detail-name-select-bar" class="container hidden" style="padding-bottom: 0;">
+      <div class="card">
+        <label class="field-label" for="detail-member-select">あなたの名前を選んでください</label>
+        <select id="detail-member-select" class="input"></select>
+        <button id="detail-add-member-btn" class="btn btn-text btn-block">＋ 名前が一覧にない場合はこちら</button>
+        <button id="detail-member-confirm-btn" class="btn btn-primary btn-block">この名前で進める</button>
+      </div>
+    </div>
+    <nav class="tab-bar">
+      <button class="tab-btn active" data-tab="participation">参加</button>
+      <button class="tab-btn" data-tab="teams">チーム</button>
+      <button class="tab-btn" data-tab="info">情報</button>
+    </nav>
+    <main class="container">
+      <section id="tab-participation" class="tab-pane"></section>
+      <section id="tab-teams" class="tab-pane hidden"></section>
+      <section id="tab-info" class="tab-pane hidden"></section>
+    </main>
+  </div>
+
+  <!-- 大会作成・編集フォーム -->
+  <div id="view-tournament-form" class="view hidden">
+    <header class="app-header">
+      <button class="icon-btn" id="form-back-btn" aria-label="戻る">←</button>
+      <h1 id="form-title">大会を作成</h1>
+    </header>
+    <main class="container">
+      <div class="card">
+        <label class="field-label">大会名</label>
+        <input id="form-name" class="input" type="text">
+
+        <label class="field-label">開催日</label>
+        <input id="form-event-date" class="input" type="date">
+
+        <label class="field-label">開催終了日（複数日開催の場合のみ・任意）</label>
+        <input id="form-event-end-date" class="input" type="date">
+
+        <label class="field-label">エントリー開始日時（任意・未定でも登録できます）</label>
+        <input id="form-entry-start" class="input" type="datetime-local">
+
+        <label class="field-label">募集締切</label>
+        <input id="form-deadline" class="input" type="datetime-local">
+
+        <label class="field-label">開催場所</label>
+        <input id="form-venue" class="input" type="text">
+
+        <label class="field-label">最大チーム人数</label>
+        <select id="form-max-team-size" class="input">
+          <option value="2">2人</option>
+          <option value="3">3人</option>
+          <option value="4">4人</option>
+        </select>
+
+        <label class="field-label">大会URL（任意）</label>
+        <input id="form-url" class="input" type="url">
+
+        <label class="field-label">メモ（任意）</label>
+        <textarea id="form-memo" class="input" rows="3"></textarea>
+
+        <button id="form-submit-btn" class="btn btn-primary btn-block">保存</button>
+        <button id="form-delete-btn" class="btn btn-danger btn-block hidden">この大会を削除</button>
+      </div>
+    </main>
+  </div>
+
+  <script src="client-api.js"></script>
+  <script src="client-router.js"></script>
+  <script src="client-views.js"></script>
+</body>
+</html>
